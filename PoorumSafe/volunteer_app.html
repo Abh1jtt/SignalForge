@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1420"><link rel="manifest" href="/manifest.webmanifest">
+<title>Volunteer Alerts</title>
+<style>
+:root{--bg:#0e1420;--card:#18213a;--line:#2a3658;--tx:#eef1fb;--mut:#93a0c4;--g:#2e9e44;--y:#e6b800;--r:#e03a2f;--p:#7a0f6b;--b:#3b82f6}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 24px);max-width:720px;margin:auto}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+header h1{font-size:18px;margin:0;flex:1}
+.dot{width:10px;height:10px;border-radius:50%;background:#777;display:inline-block;margin-right:5px}
+.dot.ok{background:var(--g)}.dot.bad{background:var(--r)}
+select,button,input{background:#24304f;color:var(--tx);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font:inherit}
+button{cursor:pointer}button:active{transform:scale(.98)}
+button.pri{background:var(--b);border-color:#6ea0ff;font-weight:600}
+button.danger{background:var(--r);border-color:#ff7a70;font-weight:700}
+button.sel{outline:2px solid #fff}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px}
+.strip div{background:var(--card);border-radius:10px;padding:7px 8px;text-align:center;font-size:12px;color:var(--mut)}
+.strip b{display:block;font-size:17px;color:var(--tx)}
+h2{font-size:13px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);margin:16px 2px 6px}
+.card{background:var(--card);border-radius:14px;margin-bottom:10px;overflow:hidden;border:1px solid var(--line)}
+.card .hd{padding:10px 12px;font-weight:700;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.card .bd{padding:10px 12px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.grid div{background:#10182c;border-radius:8px;padding:6px;text-align:center;font-size:11px;color:var(--mut)}
+.grid b{display:block;font-size:15px;color:var(--tx)}
+.advice{background:#10182c;border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px;white-space:pre-line}
+.tl{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin-bottom:8px}
+.tl span{background:#10182c;border-radius:20px;padding:3px 9px}.tl span.done{color:#fff;background:#23506b}
+.btns{display:flex;gap:8px;flex-wrap:wrap}.btns button{flex:1;min-width:96px}
+.acks{font-size:12px;color:var(--mut);margin-top:6px}
+canvas{width:100%;border-radius:12px;background:#d9d3c4;display:block}
+.legend{font-size:11px;color:var(--mut);margin-top:4px}.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 3px 0 8px}
+.log div{padding:6px 9px;margin-bottom:4px;border-radius:7px;border-left:4px solid #777;background:var(--card);font-size:13px}
+.log small{color:var(--mut);margin-right:6px}
+.empty{padding:22px;text-align:center;color:var(--mut);background:var(--card);border-radius:14px}
+#ov{position:fixed;inset:0;display:none;z-index:9;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+#ov h1{font-size:30px;margin:0 0 8px}#ov p{font-size:17px;white-space:pre-line;max-width:520px}
+#ov button{margin-top:18px;font-size:18px;padding:14px 30px;background:#fff;color:#000;font-weight:800}
+.flash{animation:fl .8s infinite alternate}@keyframes fl{to{filter:brightness(1.5)}}
+</style></head><body>
+<header>
+ <h1>Volunteer Alerts</h1>
+ <span><i class="dot" id="dot"></i><span id="conn">connecting</span></span>
+ <select id="me" title="Who are you?"><option>V1</option><option>V2</option><option>V3</option><option>V4</option><option>Other</option></select>
+ <button id="snd" title="sound / vibration">Sound on</button>
+</header>
+<div class="strip">
+ <div>sim time<b id="st">-</b></div><div>inside<b id="si">-</b></div><div>in line<b id="sq">-</b></div><div>outside gate<b id="sb">-</b></div>
+</div>
+<div class="strip" style="grid-template-columns:1fr 1fr"><div>entry gate<b id="sg">-</b></div><div>crowd order<b id="so">-</b></div></div>
+
+<h2>Active alerts</h2><div id="active"></div>
+<h2>Live map</h2><canvas id="map" width="1040" height="420"></canvas>
+<div class="legend"><i style="background:#2f5fb3"></i>moving<i style="background:#ff9f1c"></i>in line<i style="background:#12b84a"></i>volunteer<i style="background:#e03a2f"></i>high risk zone</div>
+<h2>Activity</h2><div class="log" id="log"></div>
+<h2>Resolved</h2><div id="done"></div>
+<button id="notif" style="margin-top:14px;width:100%">Enable phone notifications</button>
+
+<div id="ov"><h1 id="ovt"></h1><p id="ovp"></p><button id="ovb">OK - I have seen it</button></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LV = ["NORMAL", "MODERATE", "HIGH", "CRITICAL"], LC = ["#2e9e44", "#e6b800", "#e03a2f", "#7a0f6b"];
+const seen = new Set();
+let session = 0, seq = 0, meta = null, status = null, feed = [], sound = true, lastOk = 0;
+const alerts = new Map();            // id -> alert model built from the message stream
+const K = {ALERT: "#e03a2f", ESCALATION: "#7a0f6b", AUDIO: "#7a0f6b", DISPATCH: "#3b82f6", ON_SCENE: "#3b82f6", ACTION: "#2e9e44",
+           UPDATE: "#6b7aa8", RESOLVED: "#2e9e44", STAND_DOWN: "#2e9e44", ACK: "#e6b800"};
+const meName = () => $("me").value;
+$("me").value = localStorage.getItem("vol") || "V1";
+$("me").onchange = () => { try { localStorage.setItem("vol", meName()); } catch (e) {} };
+$("snd").onclick = () => { sound = !sound; $("snd").textContent = sound ? "Sound on" : "Sound off"; if (sound) beep(1); };
+
+// ---------------------------------------------------------------- alert model from message stream
+function ingest(m) {
+  feed.push(m);
+  const id = m.alert_id;
+  if (m.kind === "ALERT") alerts.set(id, {id, zone: m.zone, level: LV.indexOf(m.level), body: m.body, raised: m.t, density: m.density,
+      temp: m.temp, hi: m.heat_index, audio: m.audio, acks: [], resolved: null, dispatch: null, scene: null, title: m.title});
+  const a = alerts.get(id); if (!a) return;
+  if (m.kind === "ESCALATION") { a.level = LV.indexOf(m.level); a.body = m.body || a.body; a.title = m.title; }
+  if (m.kind === "AUDIO") a.audioPanic = true;
+  if (m.kind === "DISPATCH") a.dispatch = m.t;
+  if (m.kind === "ON_SCENE") a.scene = a.scene ?? m.t;
+  if (m.kind === "RESOLVED") { a.resolved = m.t; a.by = m.by; }
+  if (m.kind === "ACK") a.acks.push(m);
+  if (m.kind === "ACTION" && id) (a.actions = a.actions || []).push(m);
+}
+function notify(m) {
+  const loud = m.kind === "ALERT" || m.kind === "ESCALATION" || m.kind === "AUDIO";
+  if (loud) {
+    const a = alerts.get(m.alert_id), lvl = a ? a.level : 2;
+    const ov = $("ov"); ov.style.background = LC[lvl]; ov.style.display = "flex"; ov.classList.add("flash");
+    $("ovt").textContent = (m.kind === "ALERT" ? "NEW ALERT" : m.kind === "AUDIO" ? "PANIC AUDIO" : "ESCALATED") + " - " + (m.zone || (a && a.zone) || "");
+    $("ovp").textContent = m.title + "\n\n" + (m.body || "");
+    beep(lvl); if (sound && navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 700]);
+    if ("Notification" in window && Notification.permission === "granted") { try { new Notification(m.title, {body: (m.body || "").split("\n")[0], tag: "a" + m.alert_id}); } catch (e) {} }
+  } else if (m.kind === "RESOLVED" && sound) beep(0);
+}
+$("ovb").onclick = () => { $("ov").style.display = "none"; $("ov").classList.remove("flash"); };
+$("notif").onclick = () => { if ("Notification" in window) Notification.requestPermission().then(p => $("notif").textContent = p === "granted" ? "Notifications enabled" : "Notifications blocked by browser"); else $("notif").textContent = "Not supported on this browser"; };
+let actx; function beep(level) {
+  if (!sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const n = level >= 2 ? 3 : 1, f = level >= 3 ? 880 : level >= 2 ? 720 : 520;
+    for (let i = 0; i < n; i++) { const o = actx.createOscillator(), g = actx.createGain(); o.type = "square"; o.frequency.value = f; o.connect(g); g.connect(actx.destination);
+      const t = actx.currentTime + i * 0.28; g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.start(t); o.stop(t + .24); }
+  } catch (e) {}
+}
+
+// ---------------------------------------------------------------- rendering
+const fmt = t => t == null ? "-" : Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+function renderAlerts() {
+  const act = [...alerts.values()].filter(a => a.resolved == null).sort((a, b) => b.level - a.level);
+  $("active").innerHTML = act.length ? act.map(a => {
+    const mine = a.acks.filter(k => k.by === meName()).map(k => k.action);
+    const btn = (act, label, cls) => `<button class="${cls || ""} ${mine.includes(act) ? "sel" : ""}" onclick="sendAck(${a.id},'${act}')">${label}</button>`;
+    return `<div class="card" style="border-color:${LC[a.level]}">
+      <div class="hd" style="background:${LC[a.level]}"><span>#${a.id} ${LV[a.level]} - ${a.zone}</span><span>${fmt(a.raised)}</span></div>
+      <div class="bd">
+       <div class="grid"><div>people / density<b>${(a.body.match(/People: (\d+)/) || [0, "-"])[1]} / ${(a.body.match(/density ([\d.]+)/) || [0, "-"])[1]}</b></div>
+        <div>speed<b>${(a.body.match(/speed ([\d.]+)/) || [0, "-"])[1]} m/s</b></div>
+        <div>temp<b>${(a.body.match(/Thermal: ([\d.]+)/) || [0, "-"])[1]}&deg;C</b></div>
+        <div>audio<b>${(a.body.match(/Audio: (\w+)/) || [0, "-"])[1]}</b></div></div>
+       <div class="advice">${(a.body.split("\n").filter(l => /^(HEAT|Heat|AUDIO|ACTION)/.test(l)).join("\n")) || "Marshal the crowd into ordered lines."}</div>
+       <div class="tl"><span class="done">raised ${fmt(a.raised)}</span><span class="${a.dispatch != null ? "done" : ""}">dispatched ${fmt(a.dispatch)}</span><span class="${a.scene != null ? "done" : ""}">on scene ${fmt(a.scene)}</span></div>
+       ${(a.actions || []).slice(-2).map(x => `<div class="advice" style="border-left:4px solid #2e9e44">${x.title}</div>`).join("")}
+       <div class="btns">${btn("ACK", "Acknowledge", "pri")}${btn("ON_MY_WAY", "On my way")}${btn("ON_SCENE", "I'm on scene")}</div>
+       <div class="acks">${a.acks.length ? a.acks.map(k => k.title.replace(/ alert #\d+/, "")).join(" &middot; ") : "no volunteer has acknowledged yet"}</div>
+      </div></div>`;
+  }).join("") : `<div class="empty">No active alerts. All zones are within safe limits.</div>`;
+  const dn = [...alerts.values()].filter(a => a.resolved != null).sort((a, b) => b.resolved - a.resolved);
+  $("done").innerHTML = dn.length ? dn.map(a => `<div class="card"><div class="hd" style="font-weight:600"><span>#${a.id} ${a.zone}</span><span style="color:#7bd88f">resolved by ${a.by} at ${fmt(a.resolved)}</span></div></div>`).join("") : `<div class="empty" style="padding:10px">nothing resolved yet</div>`;
+}
+function renderLog() {
+  $("log").innerHTML = feed.slice(-25).reverse().map(m => `<div style="border-color:${K[m.kind] || "#777"}"><small>${fmt(m.t)} ${m.kind}</small>${m.title}</div>`).join("");
+}
+function renderStrip() {
+  if (!status) return;
+  $("st").textContent = fmt(status.t); $("si").textContent = status.inside; $("sq").textContent = status.queued; $("sb").textContent = status.backlog;
+  $("sg").textContent = status.gate === "ORDERED" ? "METERED" : "OPEN"; $("so").textContent = status.order === "OFF" ? "free flow" : status.order;
+}
+// map ---------------------------------------------------------------
+const cv = $("map"), cx = cv.getContext ? cv.getContext("2d") : null;
+function drawMap() {
+  if (!cx || !meta || !status) return;
+  const [x0, y0, x1, y1] = meta.bounds, pad = 1.5, W = cv.width, H = cv.height;
+  const s = Math.min(W / (x1 - x0 + 2 * pad), H / (y1 - y0 + 2 * pad)), ox = (W - s * (x1 - x0)) / 2, oy = (H - s * (y1 - y0)) / 2;
+  const X = x => ox + (x - x0) * s, Y = y => H - (oy + (y - y0) * s);
+  cx.clearRect(0, 0, W, H); cx.fillStyle = "#d9d3c4"; cx.fillRect(0, 0, W, H);
+  meta.polygons.forEach(p => { cx.beginPath(); p.forEach((q, i) => i ? cx.lineTo(X(q[0]), Y(q[1])) : cx.moveTo(X(q[0]), Y(q[1]))); cx.closePath(); cx.fillStyle = "#f6f1e6"; cx.fill(); cx.lineWidth = 3; cx.strokeStyle = "#444"; cx.stroke(); });
+  meta.zones.forEach((z, i) => { const r = status.zones[i][0]; cx.fillStyle = LC[r] + (r ? "66" : "22"); cx.fillRect(X(z.x0), Y(z.y1), (z.x1 - z.x0) * s, (z.y1 - z.y0) * s);
+    cx.strokeStyle = LC[r]; cx.lineWidth = r >= 2 ? 3 : 1; cx.setLineDash([6, 4]); cx.strokeRect(X(z.x0), Y(z.y1), (z.x1 - z.x0) * s, (z.y1 - z.y0) * s); cx.setLineDash([]);
+    cx.fillStyle = "#222"; cx.font = "bold 13px sans-serif"; cx.fillText(z.name + " " + status.zones[i][1].toFixed(1) + "/m\u00b2", X(z.x0) + 4, Y(z.y1) + 15); });
+  const L = meta.layouts[status.order];
+  if (L) { cx.strokeStyle = status.order === "LINES" ? "#d4a800" : "#5b8bd6"; cx.lineWidth = 1.5; L.ys.forEach(y => { cx.beginPath(); cx.moveTo(X(L.x_front + .5), Y(y)); cx.lineTo(X(L.x_front - L.cap * L.sp), Y(y)); cx.stroke(); }); }
+  const a = status.agents;
+  for (let j = 0; j < a.length; j += 4) { cx.fillStyle = a[j + 3] ? "#ff9f1c" : "#2f5fb3"; cx.beginPath(); cx.arc(X(a[j + 1] / 10), Y(a[j + 2] / 10), 3.2, 0, 7); cx.fill(); }
+  status.vols.forEach(v => { const px = X(v[1]), py = Y(v[2]), me = v[0] === meName();
+    cx.fillStyle = v[3] === "STANDBY" ? "#7a8" : "#12b84a"; cx.strokeStyle = me ? "#fff" : "#063"; cx.lineWidth = me ? 3 : 1.5;
+    cx.beginPath(); cx.moveTo(px, py - 11); cx.lineTo(px + 9, py + 7); cx.lineTo(px - 9, py + 7); cx.closePath(); cx.fill(); cx.stroke();
+    cx.fillStyle = "#052"; cx.font = "bold 12px sans-serif"; cx.fillText(v[0] + (v[3] === "STANDBY" ? "" : " " + v[4].split(" ")[0]), px + 11, py + 3); });
+}
+function render() { renderStrip(); renderAlerts(); renderLog(); drawMap(); }
+
+// ---------------------------------------------------------------- networking
+async function sendAck(id, action) {
+  try { await fetch("/api/ack", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({alert_id: id, volunteer: meName(), action})}); poll(); } catch (e) {}
+}
+let polling = false;
+async function poll() {
+  if (polling) return; polling = true;
+  try {
+    const r = await fetch(`/api/poll?since=${seq}&session=${session}`); const d = await r.json();
+    if (d.session !== session) { session = d.session; seq = 0; feed = []; alerts.clear(); seen.clear(); }
+    if (d.meta) meta = d.meta;
+    status = d.status || status;
+    d.feed.forEach(m => { if (seen.has(m.seq)) return; seen.add(m.seq); ingest(m); seq = Math.max(seq, m.seq); notify(m); });
+    lastOk = Date.now(); $("dot").className = "dot ok"; $("conn").textContent = "live";
+    render();
+  } catch (e) { $("dot").className = "dot bad"; $("conn").textContent = "offline"; }
+  polling = false;
+}
+poll(); setInterval(poll, 1000);
+setInterval(() => { if (Date.now() - lastOk > 4000) { $("dot").className = "dot bad"; $("conn").textContent = "offline"; } }, 2000);
+</script></body></html>

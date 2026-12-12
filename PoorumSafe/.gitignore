@@ -1,0 +1,6 @@
+output/
+demo_output/
+__pycache__/
+*.sqlite
+*.pyc
+.venv/

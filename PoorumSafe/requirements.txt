@@ -1,0 +1,7 @@
+jupedsim
+shapely
+numpy
+pandas
+matplotlib
+pillow
+flask
